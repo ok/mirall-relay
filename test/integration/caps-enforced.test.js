@@ -158,11 +158,11 @@ test('a closed session frees its slot', async (t) => {
   await waitFor(() => relay.meter.sessionCount(keyHex) === 1, { message: 'session 2 to be admitted' })
 })
 
-test('half-open pairings are bounded, and the ceiling refuses new sessions', async (t) => {
+test('a flood of half-open pairings is bounded and does not lock others out', async (t) => {
   const testnet = await createTestnet(4)
 
-  // maxPending of 1 means the very first half-open pairing closes the door. A
-  // DoS bound has to hold at the boundary, not merely far above it.
+  // maxPending of 1 means a single half-open pairing fills it. A DoS bound has to
+  // hold at the boundary, not merely far above it.
   const relay = await startTestRelay(testnet, {
     MIRALL_RELAY_MAX_PENDING: '1',
     MIRALL_RELAY_MAX_SESSIONS_PER_KEY: '50'
@@ -197,22 +197,12 @@ test('half-open pairings are bounded, and the ceiling refuses new sessions', asy
 
   await waitFor(() => relay.relay.relayStats().pairings.pending >= 1, { message: 'a pending pairing' })
 
-  // With the ceiling reached, further sessions are refused outright.
-  for (let i = 0; i < 4; i++) {
-    const dht = new DHT({ bootstrap: testnet.bootstrap })
-    nodes.push(dht)
-    const conn = connectToRelay(dht, relay.relay.publicKey)
-    conn.opened.catch(() => {}) // expected to be refused by the ceiling
-    sockets.push(conn.socket)
-  }
+  // The ceiling is full, and must not lock anyone else out: a real pair still
+  // gets its bridge, and the flooder is the one that makes room.
+  const pair = await relayedPair(testnet, relay.relay.publicKey)
+  await pair.destroy()
 
-  await waitFor(
-    async () => (await metricValue(relay.metrics, 'relay_sessions_rejected_total', { reason: 'pending-pairings' })) >= 4,
-    { message: 'the pending-pairing ceiling to refuse every new session', timeoutMs: 30_000 }
-  )
-
-  // The point of the bound: pending pairings plateau instead of growing, and no
-  // extra session slipped through behind them.
-  assert.equal(relay.relay.relayStats().pairings.pending, 1)
-  assert.equal(await metricValue(relay.metrics, 'relay_sessions_accepted_total'), 1)
+  await waitFor(() => socket.destroyed, { message: 'the flooder to be dropped' })
+  assert.equal(relay.relay.relayStats().pairings.pending, 0)
+  assert.equal(await metricValue(relay.metrics, 'relay_sessions_rejected_total', { reason: 'pending-pairings' }), 1)
 })

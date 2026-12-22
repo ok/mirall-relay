@@ -22,6 +22,7 @@ import Relay from 'blind-relay'
 import b4a from 'b4a'
 import { bootstrapNodes } from './config.js'
 import { resolveSeed, keyPairFromSeed, publicKeyZ32 } from './keys.js'
+import { makePairingGuard } from './pairing-guard.js'
 import { startReprobe } from './reprobe.js'
 import { watchReachability } from './reachability-watch.js'
 import { reachabilityState } from './status.js'
@@ -56,6 +57,7 @@ export class RelayNode {
     this.dht = null
     this.server = null // hyperdht server (our listening identity)
     this.relay = null // the single blind-relay.Server
+    this.pairings = null
     this.reprobe = null
     this.reach = null
     this.keyPair = null
@@ -160,6 +162,14 @@ export class RelayNode {
 
     this.relay = new Relay.Server({
       createStream: (opts) => this.dht.createRawStream(opts)
+    })
+    this.pairings = makePairingGuard({
+      maxPending: cfg.maxPending,
+      pending: () => this.relay.stats.pairings.pending,
+      onDrop: (session, reason) => {
+        this.metrics?.m.sessionsRejected.inc({ reason })
+        session.destroy()
+      }
     })
     this.relay.on('error', (err) => {
       logger?.warn({ err: err.message }, 'blind-relay server error')
@@ -291,14 +301,6 @@ export class RelayNode {
       return
     }
 
-    // Bound half-open pairings globally: refuse new sessions at the ceiling here,
-    // and drop the session that pushes past it below.
-    if (this.relay.stats.pairings.pending >= cfg.maxPending) {
-      metrics?.m.sessionsRejected.inc({ reason: 'pending-pairings' })
-      socket.destroy()
-      return
-    }
-
     if (!meter.canAcceptSession(keyHex)) {
       metrics?.m.sessionsRejected.inc({ reason: 'concurrency' })
       socket.destroy()
@@ -339,9 +341,7 @@ export class RelayNode {
     // Runs after blind-relay has read the same data, so a pairing it just queued
     // is already counted.
     socket.on('data', () => {
-      if (this.relay.stats.pairings.pending <= cfg.maxPending || socket.destroying) return
-      metrics?.m.sessionsRejected.inc({ reason: 'pending-pairings' })
-      socket.destroy()
+      if (!session.closed) this.pairings.observe(session)
     })
 
     session.on('error', (err) => {
@@ -350,6 +350,7 @@ export class RelayNode {
 
     const forget = () => {
       this._sessions.delete(session)
+      this.pairings.forget(session)
       const live = this._sessionsByKey.get(keyHex)
       if (live) {
         live.delete(held)
@@ -400,6 +401,7 @@ export class RelayNode {
     this.ready = false
     this.metrics?.m.ready.set(0)
 
+    this.pairings?.stop()
     this.reprobe?.stop()
     this.reach?.stop()
     this.meter?.stop()
