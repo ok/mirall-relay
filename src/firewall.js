@@ -1,4 +1,4 @@
-// Connection admission. Composes three independent signals; ANY of them rejects.
+// Connection admission. Composes four independent signals; ANY of them rejects.
 //
 //   1. ban set      — keys evicted for abuse (operator-configured, or added at
 //                     runtime by the meter after repeated cap violations)
@@ -6,6 +6,8 @@
 //                     and the live roster is the only set that may connect
 //   3. session rate — a per-key sliding window that stops reconnect storms and
 //                     the pending-pairing memory flood they cause
+//   4. dial-out     — a handshake may name a key in `relayThrough`, and hyperdht's
+//                     server would then dial it. A relay never dials for a client.
 //
 // hyperdht's convention: the firewall returns TRUE to REJECT.
 // It is called as firewall(remotePublicKey, remotePayload, clientAddress)
@@ -99,7 +101,7 @@ export function makeFirewall (cfg, metrics, { now = monotonicMs, members = null 
 
   // Reject-only; it never mutates state on the reject paths that precede the
   // rate check, so a banned peer cannot also consume another peer's budget.
-  function firewall (remotePublicKey) {
+  function firewall (remotePublicKey, remotePayload = null) {
     const keyHex = b4a.toString(remotePublicKey, 'hex')
     if (isBanned(keyHex)) return reject('banned')
     if (gated && !admitted(keyHex)) {
@@ -107,6 +109,7 @@ export function makeFirewall (cfg, metrics, { now = monotonicMs, members = null 
       return reject('not-allowlisted')
     }
     if (rateExceeded(keyHex)) return reject('session-rate')
+    if (remotePayload?.relayThrough) return reject('relay-through')
     return false
   }
 

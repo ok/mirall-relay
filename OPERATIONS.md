@@ -193,7 +193,7 @@ actually matter:
 | `relay_ready == 0` | Not listening or not bootstrapped. |
 | `relay_links_active` near `maxActiveLinks` | About to start refusing connections. |
 | `rate(relay_bytes_relayed_total[1h])` | Your bill. Project it monthly against your egress budget. |
-| `relay_sessions_rejected_total{reason=...}` | `banned` / `not-allowlisted` is normal; a spike in `pending-pairings` or `session-rate` is abuse or misconfiguration. |
+| `relay_sessions_rejected_total{reason=...}` | `banned` / `not-allowlisted` is normal; a spike in `pending-pairings` or `session-rate` is abuse or misconfiguration. `relay-through` is a client asking the relay to dial a key for it, which Mirall never does. |
 | `relay_members_total{state="active"} == 0` | Only meaningful with `MIRALL_RELAY_ACCESS=invite`, where it means the relay is refusing every connection. |
 | `relay_sessions_rejected_total{reason="not-allowlisted"}` on an invite relay | Expect a small non-zero rate and do **not** alert on it — see §6. Alert on a step change, not on the value. |
 | `relay_links_torn_by_cap_total{cap="rate"}` | Caps are biting legitimate transfers — either abuse, or your caps are too tight. |

@@ -150,7 +150,7 @@ export class RelayNode {
     })
 
     this.server = this.dht.createServer(
-      { firewall: (remotePublicKey) => this.firewall.firewall(remotePublicKey) },
+      { firewall: (remotePublicKey, remotePayload) => this.firewall.firewall(remotePublicKey, remotePayload) },
       (socket) => this._onconnection(socket)
     )
 
