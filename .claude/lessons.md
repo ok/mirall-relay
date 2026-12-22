@@ -42,6 +42,17 @@ instructions, so dropping it unblocked local and offline builds.
 
 ## Networking & diagnostics
 
+**HyperDHT treats a port as a suggestion.** It falls back to the next free port unless
+`anyPort: false`, and reads `port: 0` as its default 49737. The tell is a relay that reads
+firewalled with the right port open. Pass `anyPort: false`, and `[0, 0]` for an OS-assigned
+port. After a failed bind, `dht.destroy()` leaves the network watcher running and the process
+never exits: destroy `dht.io.networkInterfaces` as well.
+
+**A cap checked when a session is accepted does not bind that session.** One blind-relay
+connection can queue any number of pairings and links, and its handshake was admitted before
+the connection opened. Check again where the resource is created (`_onconnection`, the 'pair'
+event, the socket's data), and test with a single connection that asks for more than the cap.
+
 **A firewalled HyperDHT node reports its ephemeral client socket, not the configured
 port.** The startup log therefore reads as though `--port` was ignored, which sends
 debugging down the wrong path entirely. Log the *configured* UDP port explicitly at

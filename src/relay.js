@@ -11,12 +11,12 @@
 //
 // ONE SHARED Relay.Server — NOT one per connection.
 // blind-relay matches the two halves of a pairing in a Server-scoped map
-// (`this._server._pairing`, blind-relay/index.js:163,178). The two peers of a
+// (`this._server._pairing` in BlindRelaySession._onpair). The two peers of a
 // relayed connection arrive on two SEPARATE DHT connections and therefore two
 // separate sessions; if each connection had its own Relay.Server their tokens
 // would live in different maps and would never match, so no bridge would ever
 // form. Per-connection attribution is instead taken from the session's 'pair'
-// event, which carries the freshly minted stream (blind-relay/index.js:204).
+// event, which carries the freshly minted stream.
 import DHT from 'hyperdht'
 import Relay from 'blind-relay'
 import b4a from 'b4a'
@@ -27,6 +27,10 @@ import { watchReachability } from './reachability-watch.js'
 import { reachabilityState } from './status.js'
 
 const REPROBE_LOGGED = 6
+
+// hyperdht reads port 0 as "use the default", so an OS-assigned port has to be
+// asked for as dht-rpc's empty port range.
+const OS_ASSIGNED_PORT = [0, 0]
 
 // udx's socket.address() returns { host, family, port } — NOT Node's dgram shape
 // with `address`. Normalised here so the status snapshot has one contract and a
@@ -98,13 +102,13 @@ export class RelayNode {
   }
 
   // What the DHT believes about our place on the network. `host` and `port` are
-  // dht-rpc's NAT sampler view (dht-rpc/index.js:126,130) — the address other
+  // dht-rpc's NAT sampler view (DHT.host and DHT.port) — the address other
   // nodes actually observe, which is the number to compare against the port an
   // operator forwarded.
   //
   // `publicAddress` is the verdict the firewalled flag does not catch. It is
   // dht.remoteAddress(), the exact predicate hyperdht uses to offer clients a
-  // direct connection (hyperdht/lib/server.js:273,361): null when the host is
+  // direct connection (Server._addHandshake): null when the host is
   // unknown, when the port is randomized per destination, or when the observed
   // port differs from the bound one. A relay without it reports firewalled: false
   // and still cannot be connected to directly.
@@ -132,7 +136,9 @@ export class RelayNode {
 
     const bootstrap = bootstrapNodes(cfg)
     this.dht = new DHT({
-      port: cfg.port,
+      port: cfg.port || OS_ASSIGNED_PORT,
+      // The port is the one the operator opened, so another is never a substitute.
+      anyPort: false,
       host: cfg.host,
       ephemeral: cfg.ephemeral,
       ...(bootstrap ? { bootstrap } : {}),
@@ -141,6 +147,15 @@ export class RelayNode {
       // way that looks like a client bug.
       ...(cfg.assumeReachable ? { firewalled: false } : {})
     })
+
+    try {
+      await this.dht.bind()
+    } catch (err) {
+      // dht-rpc's destroy() stops at a failed bind and would leave this watcher
+      // running, which keeps the process alive.
+      this.dht.io.networkInterfaces.destroy()
+      throw new Error(`cannot listen on UDP port ${cfg.port} (${cfg.host}): ${err.message}. Is another relay or Holepunch app using it?`, { cause: err })
+    }
 
     this.relay = new Relay.Server({
       createStream: (opts) => this.dht.createRawStream(opts)
@@ -189,6 +204,7 @@ export class RelayNode {
     // Asserted reachability was never probed, so there is nothing to re-run.
     if (!cfg.assumeReachable) {
       this.reprobe = startReprobe(this.dht, {
+        ephemeral: cfg.ephemeral,
         onResult: (firewalled, attempt) => {
           this.metrics?.m.dhtFirewalled.set(firewalled ? 1 : 0)
           // A firewalled -> reachable flip does not always emit 'nat-update'.
@@ -211,7 +227,7 @@ export class RelayNode {
       // The port to open in the firewall and publish from a container. Reported
       // separately because dht.address() is NOT it while firewalled: dht-rpc's
       // `socket` getter returns the ephemeral CLIENT socket in that state
-      // (dht-rpc/index.js:139), so the address below shows a random high port and
+      // (DHT.socket in dht-rpc), so the address below shows a random high port and
       // reads like the configured port was ignored. It wasn't.
       port: this.cfg.port,
       address: this.address
@@ -258,10 +274,24 @@ export class RelayNode {
     // An abrupt peer loss must never take the process down.
     socket.on('error', () => {})
 
+    if (this.closing) {
+      socket.destroy()
+      return
+    }
+
     const keyHex = b4a.toString(socket.remotePublicKey, 'hex')
 
-    // Bound half-open pairings globally. Only an accepted session can create
-    // one, so refusing new sessions is what actually caps the memory.
+    // The firewall decided when the handshake began. A key revoked or banned since
+    // then had no session to close, so it has to be turned away here.
+    const refused = this.firewall.refusal(keyHex)
+    if (refused) {
+      metrics?.m.sessionsRejected.inc({ reason: refused })
+      socket.destroy()
+      return
+    }
+
+    // Bound half-open pairings globally: refuse new sessions at the ceiling here,
+    // and drop the session that pushes past it below.
     if (this.relay.stats.pairings.pending >= cfg.maxPending) {
       metrics?.m.sessionsRejected.inc({ reason: 'pending-pairings' })
       socket.destroy()
@@ -290,9 +320,27 @@ export class RelayNode {
 
     // The ONLY hook that ties a minted stream back to the peer that asked for
     // it. createStream() is a Server-level callback with no session context.
+    const streams = new Set()
     session.on('pair', (isInitiator, token, stream) => {
+      // A session can ask for any number of links, so the ceiling is checked for
+      // each one and not only when the session is accepted.
+      if (meter.activeLinks >= cfg.maxActiveLinks) {
+        metrics?.m.sessionsRejected.inc({ reason: 'concurrency' })
+        stream.destroy()
+        return
+      }
+      streams.add(stream)
+      stream.once('close', () => streams.delete(stream))
       meter.register(stream, keyHex)
       logger?.debug({ key: keyHex, isInitiator }, 'link paired')
+    })
+
+    // Runs after blind-relay has read the same data, so a pairing it just queued
+    // is already counted.
+    socket.on('data', () => {
+      if (this.relay.stats.pairings.pending <= cfg.maxPending || socket.destroying) return
+      metrics?.m.sessionsRejected.inc({ reason: 'pending-pairings' })
+      socket.destroy()
     })
 
     session.on('error', (err) => {
@@ -308,9 +356,15 @@ export class RelayNode {
       }
     }
 
+    // The slot and the socket go together. A socket that outlived its session
+    // would count against no cap and be out of a ban's reach.
     session.on('close', () => {
       forget()
       closeSession()
+      // blind-relay keeps one link per token and session, so it loses track of the
+      // other when a client pairs with itself.
+      for (const stream of streams) stream.destroy()
+      socket.destroy()
     })
 
     // A session that never emits 'close' (abrupt transport loss) still releases
@@ -351,6 +405,9 @@ export class RelayNode {
     this.firewall?.stop()
 
     if (this.relay) {
+      // relay.close() alone waits for every half-open pairing to be matched or
+      // dropped by its client.
+      for (const session of [...this._sessions]) session.destroy()
       try { await this.relay.close() } catch { /* best effort */ }
     }
     if (this.server) {

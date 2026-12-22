@@ -204,7 +204,7 @@ CLI flag. Run `mirall-relay --help` for the full list; the essentials:
 | `MIRALL_RELAY_SEED_FILE` | `./.keys/seed` | Identity. Generated on first run, then **never change it**. |
 | `MIRALL_RELAY_SEED` | — | 64-hex seed; overrides everything. Prefer a secret file. |
 | `MIRALL_RELAY_SEED_SECRET_FILE` | `/run/secrets/relay_seed` | Mounted secret holding the seed. Read in-process; wins over `SEED_FILE`. |
-| `MIRALL_RELAY_PORT` | `49737` | UDP port. Pin it so firewall rules stay stable. |
+| `MIRALL_RELAY_PORT` | `49737` | UDP port. Pin it so firewall rules stay stable. The relay does not start if it is taken; `0` lets the OS pick one. |
 | `MIRALL_RELAY_ASSUME_REACHABLE` | `false` | Skip reachability probing. Only set it when you *know* the host is public. |
 | `MIRALL_RELAY_ADMIN_HOST` | `127.0.0.1` | Admin/metrics/status-page bind. **Never expose publicly.** |
 | `MIRALL_RELAY_ADMIN_UI` | `true` | The browser status page. `false` leaves only the JSON endpoints. |
