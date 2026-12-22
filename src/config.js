@@ -293,7 +293,7 @@ export const OPTIONS = Object.freeze([
   }),
 
   // Per DEVICE, not per user or per plane. The connection a peer makes TO the
-  // relay uses its DHT node's defaultKeyPair (hyperdht/lib/connect.js:47,793 —
+  // relay uses its DHT node's defaultKeyPair (connect() in hyperdht/lib/connect.js —
   // relayConnection passes no keyPair), and a Mirall client's two swarms share one
   // DHT node. So relaying to N peers costs 2xN sessions against a single key.
   // 5 (the Hiverelay-derived value) allowed only two relayed peers; 64 allows ~32

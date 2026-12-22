@@ -14,6 +14,7 @@
 const SCHEDULE_MS = [10_000, 20_000, 30_000, 60_000, 120_000, 300_000]
 
 export function startReprobe (dht, {
+  ephemeral = false,
   onResult = null,
   onUnsupported = null,
   scheduleMs = SCHEDULE_MS,
@@ -33,7 +34,9 @@ export function startReprobe (dht, {
   async function probe () {
     timer = null
     try {
-      await dht._updateNetworkState()
+      // The argument limits the update to the firewalled flag. Without it a passing
+      // probe also makes the node persistent, whatever the operator configured.
+      await dht._updateNetworkState(ephemeral)
     } catch { /* a failed probe is just another firewalled result */ }
     if (stopped) return
     onResult?.(!!dht.firewalled, attempt)

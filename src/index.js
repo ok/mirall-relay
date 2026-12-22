@@ -82,8 +82,15 @@ export function createRelay (cfg, opts = {}) {
 
 export async function startRelay (cfg, opts = {}) {
   const app = createRelay(cfg, opts)
-  await app.relay.start()
-  if (opts.admin !== false) await app.admin.listen()
+  try {
+    // The admin port first: a second process started by mistake then fails here,
+    // before it announces the key and takes over the healthy relay's DHT routes.
+    if (opts.admin !== false) await app.admin.listen()
+    await app.relay.start()
+  } catch (err) {
+    await stopRelay(app)
+    throw err
+  }
   return app
 }
 

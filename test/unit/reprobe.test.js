@@ -61,6 +61,17 @@ test('the first retries come quickly, then settle on the last wait', async () =>
   assert.deepEqual(waits, [10_000, 20_000, 30_000, 60_000, 120_000, 300_000, 300_000, 300_000])
 })
 
+test('a relay configured ephemeral is probed without joining the routing table', async () => {
+  for (const ephemeral of [true, false]) {
+    const timers = fakeTimers()
+    const calls = []
+    const dht = { firewalled: true, _updateNetworkState: async (onlyFirewall) => { calls.push(onlyFirewall) } }
+    startReprobe(dht, { ...timers, ephemeral })
+    await timers.fire()
+    assert.deepEqual(calls, [ephemeral])
+  }
+})
+
 test('the schedule can be replaced', async () => {
   const timers = fakeTimers()
   startReprobe(fakeDht(Infinity), { ...timers, scheduleMs: [5, 7] })

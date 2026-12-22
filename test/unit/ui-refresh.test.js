@@ -4,6 +4,8 @@
 // testable without a browser or a DOM library.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { renderPage } from '../../src/operator/status/page.js'
+import { statusFixture } from '../helpers/status-fixture.js'
 import { readField, shouldReload, applyFields, accessSignature, reachabilitySignature } from '../../src/operator/status/refresh.client.js'
 import { formatField } from '../../src/operator/format.js'
 
@@ -121,6 +123,19 @@ test('a change in the access card asks for the page, not a field patch', () => {
 
   const listed = { ...invite, access: { ...invite.access, allowlisted: 2 } }
   assert.equal(shouldReload(listed, dataset), true, 'and the static key count the pill shows')
+})
+
+test('a restarted relay asks for the page, whose version and key may be old', () => {
+  const status = { ...STATUS, startedAt: '2026-01-01T00:00:00.000Z' }
+  const dataset = { reachability: reachabilitySignature(STATUS.reachability), started: status.startedAt }
+  assert.equal(shouldReload(status, dataset), false)
+  assert.equal(shouldReload({ ...status, startedAt: '2026-01-02T00:00:00.000Z' }, dataset), true)
+})
+
+test('the page stamps the start time the refresh compares', () => {
+  const status = statusFixture({ startedAt: '2026-01-01T00:00:00.000Z' })
+  assert.match(renderPage(status), /data-started="2026-01-01T00:00:00\.000Z"/)
+  assert.match(renderPage({ ...status, startedAt: null }), /data-started=""/)
 })
 
 test('a dataset from a render that stamped no access signature does not loop', () => {
