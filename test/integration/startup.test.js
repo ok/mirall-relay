@@ -2,10 +2,15 @@
 // is announced: a second process must not displace the healthy one.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import dgram from 'node:dgram'
+import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { startRelay, stopRelay, RelayNode } from '../../src/index.js'
-import { createTestnet, testConfig, startTestRelay } from '../helpers/make-relay.js'
+import { createTestnet, testConfig, startTestRelay, waitFor } from '../helpers/make-relay.js'
 
 function occupyUdp (t) {
   const socket = dgram.createSocket('udp4')
@@ -53,4 +58,37 @@ test('port 0 takes a free port from the OS, not the default one', async (t) => {
   t.after(() => relay.stop())
   const { port } = relay.relay.dht.io.serverSocket.address()
   assert.ok(port < 49737 || port > 49742, `bound ${port}`)
+})
+
+test('SIGTERM during startup exits cleanly', async (t) => {
+  // Nothing answers at the bootstrap address, so the process stays in startup.
+  const silent = await occupyUdp(t)
+  const probe = net.createServer()
+  const adminPort = await new Promise((resolve) => probe.listen(0, '127.0.0.1', () => resolve(probe.address().port)))
+  await new Promise((resolve) => probe.close(resolve))
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirall-relay-startup-'))
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../../bin/mirall-relay.js', import.meta.url))], {
+    cwd: dir,
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      MIRALL_RELAY_BOOTSTRAP: `127.0.0.1:${silent}`,
+      MIRALL_RELAY_HOST: '127.0.0.1',
+      MIRALL_RELAY_PORT: '0',
+      MIRALL_RELAY_ADMIN_PORT: String(adminPort),
+      MIRALL_RELAY_SEED_FILE: path.join(dir, 'seed'),
+      MIRALL_RELAY_ROSTER_FILE: path.join(dir, 'members.json'),
+      MIRALL_RELAY_ADMIN_TOKEN_FILE: path.join(dir, 'admin-token')
+    }
+  })
+  t.after(() => child.kill('SIGKILL'))
+  const exited = new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })))
+
+  const url = `http://127.0.0.1:${adminPort}`
+  await waitFor(() => fetch(`${url}/healthz`).then((res) => res.ok, () => false), { message: 'the admin port' })
+  assert.equal((await (await fetch(`${url}/readyz`)).json()).state, 'starting')
+
+  child.kill('SIGTERM')
+  assert.deepEqual(await exited, { code: 0, signal: null })
 })
