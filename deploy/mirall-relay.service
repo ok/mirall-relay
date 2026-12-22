@@ -36,7 +36,8 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 RestrictNamespaces=true
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# AF_NETLINK: the DHT node lists the network interfaces when it starts.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
 LockPersonality=true
 MemoryDenyWriteExecute=false
 ReadWritePaths=/var/lib/mirall-relay

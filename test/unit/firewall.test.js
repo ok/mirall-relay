@@ -41,6 +41,21 @@ test('a banned key is rejected and counted', () => {
   assert.equal(fw.firewall(KEY_B), false, 'other keys are unaffected')
 })
 
+test('a handshake that names a key for the relay to dial is rejected', () => {
+  const { fw, metrics } = make()
+  assert.equal(fw.firewall(KEY_A, { relayThrough: { publicKey: KEY_B, token: b4a.alloc(32) } }), true)
+  assert.equal(metrics.read('sessionsRejected', { reason: 'relay-through' }), 1)
+  assert.equal(fw.firewall(KEY_A, { relayThrough: null }), false, 'an ordinary handshake is unaffected')
+})
+
+test('refused dial-out attempts count towards the session rate', () => {
+  const { fw, metrics } = make({ sessionRate: 1 })
+  const payload = { relayThrough: { publicKey: KEY_B, token: b4a.alloc(32) } }
+  assert.equal(fw.firewall(KEY_A, payload), true)
+  assert.equal(fw.firewall(KEY_A, payload), true)
+  assert.equal(metrics.read('sessionsRejected', { reason: 'session-rate' }), 1)
+})
+
 test('banning at runtime takes effect immediately', () => {
   const { fw } = make()
   assert.equal(fw.firewall(KEY_A), false)
