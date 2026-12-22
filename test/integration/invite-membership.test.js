@@ -55,7 +55,7 @@ test('a ticket holder is admitted and a stranger is refused', async (t) => {
 
   // EXACTLY what the client does: the DHT node's defaultKeyPair IS the member
   // identity, because hyperdht dials a relay with dht.defaultKeyPair and no
-  // per-connection keypair (connect.js:47,793).
+  // per-connection keypair (connect.js).
   const node = makeMemberNode(testnet, ticket.memberSeed)
   t.after(() => node.destroy())
   assert.equal(b4a.toString(node.publicKey, 'hex'), b4a.toString(idEnc.decode(member.publicKey), 'hex'))

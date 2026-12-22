@@ -1,8 +1,6 @@
 // A bridged stream is connected to the one UDP socket its peer first reached.
 // A datagram for that stream arriving on the relay's other socket re-runs the
-// stream's firewall hook, and blind-relay before 1.6.3 answered by connecting
-// the stream a second time: an uncaught 'Already connected' that took the
-// whole process, and every bridge on it, down.
+// stream's firewall hook, which must not connect the stream a second time.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import dgram from 'node:dgram'
@@ -59,9 +57,10 @@ test('a datagram for a bridged stream on the other socket leaves the relay up', 
   // pair.a.remoteId is the relay's own id for its half of the bridge: any peer
   // that pairs is told it, so this takes no privileged knowledge.
   const relayHalf = [...relay.relay.dht.rawStreams].find((stream) => stream.id === pair.a.remoteId)
-  const before = relayHalf.packetsReceived
+  // Count the hook itself: packet counters also move on the bridge's own acks.
+  const firewallHook = t.mock.method(relayHalf, '_firewall')
   await sendDatagram(udxPacketFor(pair.a.remoteId), otherPort)
-  await waitFor(() => relayHalf.packetsReceived > before, { message: 'the relay to read the datagram' })
+  await waitFor(() => firewallHook.mock.callCount() > 0, { message: 'the datagram to reach the stream' })
 
   const crossed = nextData(pair.b)
   pair.a.write(b4a.from('still bridged'))
