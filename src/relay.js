@@ -77,8 +77,9 @@ export class RelayNode {
     return this.keyPair ? publicKeyZ32(this.keyPair) : null
   }
 
+  // null until the first probe has run: dht-rpc starts out assuming firewalled.
   get firewalled () {
-    return this.dht ? !!this.dht.firewalled : null
+    return this.dht && this.ready ? !!this.dht.firewalled : null
   }
 
   get address () {

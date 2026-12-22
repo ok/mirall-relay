@@ -60,7 +60,7 @@ test('port 0 takes a free port from the OS, not the default one', async (t) => {
   assert.ok(port < 49737 || port > 49742, `bound ${port}`)
 })
 
-test('SIGTERM during startup exits cleanly', async (t) => {
+test('a relay that is starting claims no verdict, and exits cleanly on SIGTERM', async (t) => {
   // Nothing answers at the bootstrap address, so the process stays in startup.
   const silent = await occupyUdp(t)
   const probe = net.createServer()
@@ -87,7 +87,9 @@ test('SIGTERM during startup exits cleanly', async (t) => {
 
   const url = `http://127.0.0.1:${adminPort}`
   await waitFor(() => fetch(`${url}/healthz`).then((res) => res.ok, () => false), { message: 'the admin port' })
-  assert.equal((await (await fetch(`${url}/readyz`)).json()).state, 'starting')
+  const readyz = await (await fetch(`${url}/readyz`)).json()
+  assert.equal(readyz.state, 'starting')
+  assert.equal(readyz.firewalled, null, 'nothing has been probed yet')
 
   child.kill('SIGTERM')
   assert.deepEqual(await exited, { code: 0, signal: null })
