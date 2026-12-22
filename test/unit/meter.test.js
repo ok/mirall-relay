@@ -224,6 +224,21 @@ test('repeat cap violations get the peer banned', () => {
   assert.equal(firewall.isBanned('aa'), true)
 })
 
+test('a lifted ban starts the peer from zero violations', () => {
+  const { meter, firewall } = make({ maxLinkBytes: 100 })
+  const violate = () => {
+    const s = fakeStream()
+    meter.register(s, 'aa')
+    s.receive(101)
+    meter._sampleOnce()
+  }
+
+  for (let i = 0; i < BAN_AFTER_VIOLATIONS; i++) violate()
+  firewall.unban('aa')
+  violate()
+  assert.equal(firewall.isBanned('aa'), false)
+})
+
 test('a long honest transfer is not treated as abuse', () => {
   const { meter, firewall, now } = make({ maxLinkMs: 1000 })
 

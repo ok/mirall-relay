@@ -11,7 +11,7 @@
 //
 // hyperdht's convention: the firewall returns TRUE to REJECT.
 // It is called as firewall(remotePublicKey, remotePayload, clientAddress)
-// (hyperdht/lib/server.js:253).
+// from _addHandshake in hyperdht/lib/server.js.
 import b4a from 'b4a'
 import idEnc from 'hypercore-id-encoding'
 import { monotonicMs } from './clock.js'
@@ -99,15 +99,21 @@ export function makeFirewall (cfg, metrics, { now = monotonicMs, members = null 
     return total
   }
 
+  // Why a key may not be connected right now, or null. Counts nothing, so it can be
+  // asked again for a connection whose handshake was already admitted.
+  function refusal (keyHex) {
+    if (isBanned(keyHex)) return 'banned'
+    if (gated && !admitted(keyHex)) return 'not-allowlisted'
+    return null
+  }
+
   // Reject-only; it never mutates state on the reject paths that precede the
   // rate check, so a banned peer cannot also consume another peer's budget.
   function firewall (remotePublicKey, remotePayload = null) {
     const keyHex = b4a.toString(remotePublicKey, 'hex')
-    if (isBanned(keyHex)) return reject('banned')
-    if (gated && !admitted(keyHex)) {
-      noteRefusal()
-      return reject('not-allowlisted')
-    }
+    const refused = refusal(keyHex)
+    if (refused === 'not-allowlisted') noteRefusal()
+    if (refused) return reject(refused)
     if (rateExceeded(keyHex)) return reject('session-rate')
     if (remotePayload?.relayThrough) return reject('relay-through')
     return false
@@ -152,6 +158,7 @@ export function makeFirewall (cfg, metrics, { now = monotonicMs, members = null 
 
   return {
     firewall,
+    refusal,
     ban,
     unban,
     isBanned,

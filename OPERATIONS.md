@@ -339,6 +339,13 @@ DHT server closes, the node is destroyed. In-flight relayed connections drop —
 clients re-establish, falling back to a direct path if one exists. Restarting a
 relay is disruptive but not damaging.
 
+### It exits with `cannot listen on UDP port`
+
+Another process holds the port: a second copy of the relay, or another Holepunch
+app, since 49737 is HyperDHT's default. The relay does not move to a free port,
+because that is not the one you opened. Stop the other process, or set
+`MIRALL_RELAY_PORT` to a free port and open that one.
+
 ---
 
 ## 7. Rotating the identity

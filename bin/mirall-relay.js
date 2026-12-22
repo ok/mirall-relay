@@ -57,27 +57,16 @@ try {
   process.exit(78) // EX_CONFIG
 }
 
-let app
-try {
-  app = await startRelay(cfg)
-} catch (err) {
-  process.stderr.write(`failed to start: ${err.stack || err.message}\n`)
-  process.exit(1)
-}
-
-app.logger.info({
-  version: VERSION,
-  publicKey: app.relay.publicKeyZ32,
-  admin: `http://${cfg.adminHost}:${cfg.adminPort}`,
-  // Name the page in the startup log so operators know where to copy the key.
-  ...(cfg.adminUi ? { statusPage: `http://${cfg.adminHost}:${cfg.adminPort}/` } : {})
-}, 'mirall-relay started')
-
 // Graceful shutdown: stop metering, close the blind-relay sessions, close the
 // DHT server, destroy the node. A second signal gives up and exits immediately
 // so a wedged shutdown can still be killed with two Ctrl-C.
+//
+// Installed before the start: as PID 1 in a container a process without a handler
+// ignores SIGTERM, and startup takes seconds.
+let app = null
 let shuttingDown = false
 async function shutdown (signal) {
+  if (!app) process.exit(0) // still starting: there is no session to close
   if (shuttingDown) {
     app.logger.warn({ signal }, 'second signal — exiting immediately')
     process.exit(130)
@@ -99,6 +88,21 @@ async function shutdown (signal) {
 
 process.on('SIGINT', () => shutdown('SIGINT'))
 process.on('SIGTERM', () => shutdown('SIGTERM'))
+
+try {
+  app = await startRelay(cfg)
+} catch (err) {
+  process.stderr.write(`failed to start: ${err.stack || err.message}\n`)
+  process.exit(1)
+}
+
+app.logger.info({
+  version: VERSION,
+  publicKey: app.relay.publicKeyZ32,
+  admin: `http://${cfg.adminHost}:${cfg.adminPort}`,
+  // Name the page in the startup log so operators know where to copy the key.
+  ...(cfg.adminUi ? { statusPage: `http://${cfg.adminHost}:${cfg.adminPort}/` } : {})
+}, 'mirall-relay started')
 
 process.on('unhandledRejection', (err) => {
   app.logger.error({ err: err?.stack || String(err) }, 'unhandled rejection')

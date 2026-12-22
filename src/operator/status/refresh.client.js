@@ -55,6 +55,9 @@ export function accessSignature (access) {
 }
 
 export function shouldReload (status, dataset) {
+  // A restart can change anything the server rendered once: the version, and the
+  // key itself if the identity was lost.
+  if (dataset.started !== undefined && (status.startedAt || '') !== dataset.started) return true
   if (reachabilitySignature(status.reachability) !== dataset.reachability) return true
   // Only when the page actually stamped one: a dataset from an older render has
   // no access signature, and reloading on that would be a loop.

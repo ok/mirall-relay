@@ -280,7 +280,7 @@ export function renderPage (status) {
   const mode = modePill(access)
   const bound = reachability.bound
   // While firewalled, dht-rpc's socket getter returns the ephemeral CLIENT socket
-  // (dht-rpc/index.js:139), so the observed port is a temporary probing port and
+  // (DHT.socket in dht-rpc), so the observed port is a temporary probing port and
   // not the one to forward. The README carries a "Not a bug" note about exactly
   // this confusion in the startup log; do not reproduce it on the page.
   const probing = reachability.state === 'firewalled'
@@ -331,7 +331,7 @@ export function renderPage (status) {
 ${FAVICON_LINK}
 <link rel="stylesheet" href="ui.css">
 </head>
-<body data-reachability="${escapeHtml(reachabilitySignature(reachability))}" data-access="${escapeHtml(accessSignature(access))}">
+<body data-reachability="${escapeHtml(reachabilitySignature(reachability))}" data-access="${escapeHtml(accessSignature(access))}" data-started="${escapeHtml(status.startedAt || '')}">
 <header class="masthead">
   <div>
     <h1>Mirall Relay</h1>

@@ -84,7 +84,7 @@ export async function makeEchoPeer (testnet, opts = {}) {
 // A DHT node whose identity is a ticket's member seed — what a Mirall client
 // configured with that invite will present to the relay. The node's
 // defaultKeyPair IS the member identity, because hyperdht dials a relay with
-// dht.defaultKeyPair and no per-connection keypair (connect.js:47,793).
+// dht.defaultKeyPair and no per-connection keypair (connect.js).
 export function makeMemberNode (testnet, memberSeed) {
   const dht = new DHT({ bootstrap: testnet.bootstrap, keyPair: crypto.keyPair(memberSeed) })
   return { dht, publicKey: dht.defaultKeyPair.publicKey, destroy: () => dht.destroy().catch(() => {}) }
@@ -113,12 +113,21 @@ export function roundTrip (socket, payload = 'ping', timeoutMs = 20_000) {
 // The bridge is still built (pairings.matched increments) but is abandoned before
 // any payload crosses it — which makes "connect two peers and write" useless for
 // proving the DATA plane. This helper does what hyperdht's own relayConnection()
-// does (hyperdht/lib/connect.js:777-830), with no direct path to lose to, so
+// does (hyperdht/lib/connect.js), with no direct path to lose to, so
 // every byte written here provably traverses the relay.
 export async function relayedPair (testnet, relayPublicKey, { timeoutMs = 20_000 } = {}) {
   const token = Relay.token()
   const nodes = [new DHT({ bootstrap: testnet.bootstrap }), new DHT({ bootstrap: testnet.bootstrap })]
+  try {
+    return await pairThrough(nodes, relayPublicKey, token, timeoutMs)
+  } catch (err) {
+    // A node left open keeps the process alive, and the failure is never printed.
+    for (const dht of nodes) await dht.destroy({ force: true }).catch(() => {})
+    throw err
+  }
+}
 
+async function pairThrough (nodes, relayPublicKey, token, timeoutMs) {
   async function side (dht, isInitiator) {
     const socket = dht.connect(relayPublicKey)
     socket.on('error', () => {})
@@ -145,6 +154,9 @@ export async function relayedPair (testnet, relayPublicKey, { timeoutMs = 20_000
       })
     })
 
+    // Awaited only once both sides exist; until then a rejection has no handler.
+    connected.catch(() => {})
+
     return { dht, socket, client, raw, connected }
   }
 
@@ -155,7 +167,7 @@ export async function relayedPair (testnet, relayPublicKey, { timeoutMs = 20_000
   // Prime BOTH directions before handing the bridge over.
   //
   // The relay learns each peer's UDP address from the first packet it receives
-  // from them (blind-relay/index.js:345 — the firewall probe calls
+  // from them (BlindRelayLink._onfirewall in blind-relay calls
   // stream.connect() with the observed address). Until a peer has sent something,
   // the relay literally cannot address it, so a bridge primed in one direction
   // only silently drops everything going the other way. hyperdht never hits this

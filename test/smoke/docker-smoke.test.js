@@ -78,6 +78,16 @@ async function waitForHealthz (timeoutMs = 90_000) {
   }
 }
 
+async function waitForReady (timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const metrics = await (await fetch(`http://127.0.0.1:${ADMIN_PORT}/metrics`)).text()
+    if (/^relay_ready 1$/m.test(metrics)) return
+    if (Date.now() > deadline) throw new Error('the relay never became ready')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+}
+
 test('the image starts, serves /healthz and derives the expected identity', { skip }, async (t) => {
   await buildImage()
 
@@ -97,8 +107,8 @@ test('the image starts, serves /healthz and derives the expected identity', { sk
     'the container must derive the same identity the operator generated with keygen'
   )
 
-  const metrics = await (await fetch(`http://127.0.0.1:${ADMIN_PORT}/metrics`)).text()
-  assert.match(metrics, /relay_ready 1/)
+  // /healthz answers while the relay is still joining the DHT.
+  await waitForReady()
 
   // The page and its assets are not all top-level .js files, and the Dockerfile
   // copies directories. If src/operator/ ever stops being shipped, this is where it shows up —

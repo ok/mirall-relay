@@ -4,7 +4,7 @@
 //   node scripts/probe.js --relay <z32-public-key>
 //
 // This does exactly what a pair of Mirall peers does when they fall back to a
-// relay (hyperdht/lib/connect.js:777-830): two throwaway nodes connect to the
+// relay (relayConnection in hyperdht/lib/connect.js): two throwaway nodes connect to the
 // relay, present the same pairing token, and get their raw UDX streams bridged.
 // Then it pushes a payload across and measures it.
 //

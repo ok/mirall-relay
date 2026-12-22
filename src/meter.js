@@ -1,7 +1,7 @@
 // Cap enforcement for bridged links.
 //
 // WHY POLLING: blind-relay bridges the two raw streams with UDX's native
-// `relayTo()` fast-path (blind-relay/index.js:312, udx-native/lib/stream.js:249).
+// `relayTo()` fast-path (BlindRelayLink.activate in blind-relay).
 // Packets are forwarded inside the native layer, so JS 'data' events NEVER fire
 // on a bridged stream and there is no per-chunk hook to account from. The only
 // observable is the UDX counter pair on the stream handle, which we sample.
@@ -13,6 +13,9 @@
 //   'data' events            never fire
 // So we read bytesReceived ONLY. Summing tx+rx would look thorough and measure
 // exactly the same thing, while implying the tx term does something.
+//
+// It counts what ENTERS the relay, so relay_bytes_relayed_total includes packets
+// that arrived but were never forwarded, such as those lost on the way out.
 //
 // CONSEQUENCE — caps are PER DIRECTION. A relayed connection is two streams; each
 // counts only the bytes entering it, i.e. one direction of travel. maxLinkBytes
@@ -129,6 +132,8 @@ export function makeMeter (cfg, metrics, logger, firewall, { now = monotonicMs, 
     violations.set(rec.keyHex, count)
     if (count >= BAN_AFTER_VIOLATIONS && firewall && !firewall.isBanned(rec.keyHex)) {
       firewall.ban(rec.keyHex)
+      // The ban settles them: once it is lifted the peer starts from zero.
+      violations.delete(rec.keyHex)
       logger?.warn({ key: rec.keyHex, violations: count }, 'banning peer after repeated cap violations')
       // Same gap as revocation: a ban that leaves the offender's existing links
       // running only takes effect on their next reconnect, which for a peer

@@ -5,7 +5,7 @@
 
 # ---- build -------------------------------------------------------------
 # Kept separate so the runtime image never carries npm, its cache, or dev deps.
-FROM node:22-bookworm-slim AS build
+FROM node:22-trixie-slim AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -40,7 +40,7 @@ RUN mkdir -p /data && chown -R 65532:65532 /data
 # manager and no userland. Roughly the size of an Alpine base, with a much
 # smaller attack surface. The trade-off is that `docker exec <c> sh` does not
 # exist; debug with logs, /metrics, and `scripts/probe.js` from outside.
-FROM gcr.io/distroless/nodejs22-debian12:nonroot
+FROM gcr.io/distroless/nodejs22-debian13:nonroot
 
 ENV NODE_ENV=production \
     MIRALL_RELAY_SEED_FILE=/data/seed \
