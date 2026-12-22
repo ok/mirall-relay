@@ -81,11 +81,13 @@ host. Same bar as anything else, plus three rules:
 
 ## 5. How it is gated
 
-`.github/workflows/ci.yml`, on every PR and every push to `main`, runs three jobs that must
+`.github/workflows/ci.yml`, on every PR and every push to `main`, runs four jobs that must
 all be green to merge:
 
 - **lint** — `npm run lint`
 - **test** — `npm run test:unit`, then `npm run test:integration` (15-minute cap)
+- **node-floor** — production install, `--version` and the unit suite on Node 22.0.0, the oldest
+  version `engines` allows
 - **docker** — build the image, then `npm run test:smoke` against it
 
 A `v*` tag additionally runs **publish** (multi-arch build to ghcr.io). That job does not

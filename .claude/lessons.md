@@ -24,6 +24,12 @@ connecting. The tell is the worst kind: "connections mysteriously stopped workin
 green build and no error anywhere. Bump it in the same change as the client, then re-run
 the integration suite.
 
+**Pinning `hyperdht` alone does not hold the packages below it.** It asks for `dht-rpc` and
+`udx-native` by range, so a lock refresh moves both past what Mirall ships. The tells: a
+segfault with no output on an older Node (the native addon needs a newer Node-API than
+`engines` promises), or a changed reachability verdict on an unchanged network. Pin all three
+exactly, and diff the whole lockfile on a bump, not only the package being bumped.
+
 **Alpine is not available for the runtime image — the native modules ship glibc-only
 prebuilds.** musl would mean building libsodium and libudx from source. Distroless is the
 win that was actually available (281 MB → 164 MB), at the cost of having no shell: that is

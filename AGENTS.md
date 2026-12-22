@@ -89,8 +89,9 @@ path silently re-key into a fresh identity.
 **`hyperdht` is pinned to an exact version, deliberately.** It must stay wire-compatible
 with the version Mirall ships; a caret range floats it into a version clients cannot talk
 to, and the symptom is "connections mysteriously stopped working", not a build failure.
-Bump it here in the same change that bumps it in `mirall-app`, and re-run the integration
-suite. See `OPERATIONS.md` §8.
+`dht-rpc` and `udx-native` are pinned with it, because hyperdht asks for them by range.
+Bump all three here in the same change that bumps them in `mirall-app`, and re-run the
+integration suite. See `OPERATIONS.md` §8.
 
 **Downstream packaging:** `ok/mirall-relay-startos` packages this service for StartOS. A
 change to the config surface, the admin port, or the key ceremony has a counterpart there.

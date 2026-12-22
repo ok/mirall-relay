@@ -362,8 +362,16 @@ The relay must stay wire-compatible with the HyperDHT version Mirall ships.
 caret range would float it into a version the clients cannot talk to, and the
 symptom is "connections mysteriously stopped working", not a build failure.
 
-When Mirall bumps hyperdht, bump it here in the same change and re-run the
+`dht-rpc` and `udx-native`, the two packages below it, are pinned for the same
+reason: `hyperdht` asks for them by range, so its own pin does not hold them.
+
+When Mirall bumps any of the three, bump it here in the same change and re-run the
 integration suite.
+
+`dht-rpc` 6.31.1 drops replies that arrive from a different address than the one
+asked. Once the pin moves there, a relay behind a tunnel that masquerades inbound
+traffic reads `firewalled` with its port open, and needs
+`MIRALL_RELAY_ASSUME_REACHABLE=true`.
 
 ---
 
